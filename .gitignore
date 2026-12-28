@@ -9,7 +9,10 @@
 !/board/02_network
 !/board/11-ath11k-caldata
 !/board/ipq5018-deco-x20-v4.dts
+!/board/ipq5018-deco-x20-v4-io.dtsi
 !/board/ipq50xx.mk
+!/board/initramfs.config
+!/tools/apply_x20_source.py
 !/tools/verify_x20_port_dtb.py
 !/tools/build_x20_radio_dtb.py
 !/tools/inspect_fit.py

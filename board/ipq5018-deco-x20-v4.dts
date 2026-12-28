@@ -47,3 +47,5 @@
 	qcom,bdf-addr = <0x4d200000>;
 	qcom,m3-dump-addr = <0x4e200000>;
 };
+
+#include "ipq5018-deco-x20-v4-io.dtsi"
