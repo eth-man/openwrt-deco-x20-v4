@@ -7,6 +7,7 @@ define Device/tplink_deco-x20-v4
 	DEVICE_VARIANT := v4
 	SOC := ipq5018
 	DEVICE_DTS := ipq5018-deco-x20-v4
+	DEVICE_PACKAGES := kmod-ath11k-ahb
 	IMAGES :=
 endef
 TARGET_DEVICES += tplink_deco-x20-v4

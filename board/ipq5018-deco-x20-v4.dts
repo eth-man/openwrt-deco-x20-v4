@@ -1,8 +1,49 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /dts-v1/;
 #include "ipq5018.dtsi"
+#include "ipq5018-qcn6122.dtsi"
 
 / {
 	model = "TP-Link Deco X20 v4";
 	compatible = "tplink,deco-x20-v4", "qcom,ipq5018";
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0 0x40000000 0 0x20000000>;
+	};
+};
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board_clk {
+	clock-mult = <1>;
+	clock-div = <4>;
+};
+
+/* Keep the shared SoC SMEM reservation and the board WCSS carveout separate. */
+&q6_region {
+	reg = <0 0x4b000000 0 0x03900000>;
+};
+
+&q6v5_wcss {
+	status = "okay";
+	boot-args = <1 4 2 15 0 0>;
+};
+
+&wifi {
+	status = "okay";
+	qcom,rproc = <&q6_wcss_pd1>;
+	qcom,ath11k-fw-memory-mode = <1>;
+	qcom,bdf-addr = <0x4c000000>;
+};
+
+&wifi1 {
+	status = "okay";
+	qcom,rproc = <&q6_wcss_pd2>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
+	qcom,ath11k-fw-memory-mode = <1>;
+	qcom,bdf-addr = <0x4d200000>;
+	qcom,m3-dump-addr = <0x4e200000>;
 };

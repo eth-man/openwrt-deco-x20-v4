@@ -1,6 +1,6 @@
 # Deco X20 v4 OpenWrt hardware enablement
 
-Source drafts and host-side checks for the TP-Link Deco X20 v4 (IPQ5018). This repository is **not an installable firmware release**. The device tree describes board identity only; the image definition deliberately sets `IMAGES :=` and produces no flashable image.
+Source drafts and host-side checks for the TP-Link Deco X20 v4 (IPQ5018). Build the [radio DTB](docs/radio-source.md) against the pinned OpenWrt base. The device definition sets `IMAGES :=` and produces no flashable image.
 
 The X20 v4 port has also been tested privately on a spare unit, including Ethernet, both radios and a household AP. That image used a downstream OpenWrt tree based on [commit `03e16606`](https://github.com/openwrt/openwrt/commit/03e16606c9cdfb02677352f8d66888ba474e25cd) with Linux **6.18.68**. Those tests depend on board-specific work and per-unit inputs that are not in this repository. They do not qualify these public drafts as a complete build or installation procedure.
 
@@ -8,11 +8,12 @@ The X20 v4 port has also been tested privately on a spare unit, including Ethern
 
 | Path | Purpose | Limit |
 | --- | --- | --- |
-| `board/ipq5018-deco-x20-v4.dts` | Minimal board identity on the upstream IPQ5018 description | No flash map, switch, radios or calibration nodes |
-| `board/ipq50xx.mk` | Draft qualcommax device entry | Installable images disabled |
+| `board/ipq5018-deco-x20-v4.dts` | Board memory, Q6 Multi-PD, and the two ath11k radios | Flash and Ethernet integration remain separate |
+| `board/ipq50xx.mk` | Draft qualcommax device entry with `kmod-ath11k-ahb` | Installable images disabled |
 | `board/02_network` | X20-only board defaults for two LAN ports and a caller-supplied six-byte label MAC | Requires integration with OpenWrt's board helpers |
 | `board/11-ath11k-caldata` | Installs one caller-supplied, digest-checked 128 KiB radio calibration file into a private runtime tree | Does not create calibration, supply firmware or choose a BDF |
 | `tools/verify_x20_port_dtb.py` | Compares a DTB's board identity and complete read-only partition inventory with an independent JSON specification | Requires a populated DTB and trusted board specification |
+| `tools/build_x20_radio_dtb.py` | Compiles and checks the radio DTB with a prepared OpenWrt kernel tree | Produces a DTB for offline review |
 | `tools/inspect_fit.py` | Checks that a FIT's default configuration references existing kernel and FDT nodes | Does not verify signatures or bootability |
 | `tools/build_x20_v4_initramfs_ubi.py` | Packs an explicit local payload into a one-volume UBI layout fixture | Is not a device image builder or flash command |
 | `docs/timing-review.md` | Evidence required before considering switch reset or SerDes timing changes | No timing patch is included |
@@ -24,6 +25,7 @@ Use Python 3 and your own local inputs. `fdtget` comes from `dtc`; `ubinize` com
 
 ```sh
 python3 tools/verify_x20_port_dtb.py --help
+python3 tools/build_x20_radio_dtb.py --help
 python3 tools/inspect_fit.py --help
 python3 tools/build_x20_v4_initramfs_ubi.py --help
 sh -n board/02_network
@@ -44,7 +46,7 @@ The board fragments are integration inputs, not standalone setup scripts. `02_ne
 
 ## Status and release boundary
 
-The minimal DTS compiled against an IPQ5018 source tree, and the host tools and board fragments passed synthetic fixture checks. This public tree has **not** passed a full OpenWrt build, first-attempt cold boot qualification, both-jack reliability testing, or a reproducible radio provision from public inputs. There is no factory or sysupgrade image here. The [Q6 startup note](docs/q6-startup.md) is required reading for anyone integrating the radio driver: an intermittent first-start failure has required a guarded warm retry on the test image.
+The radio DTB compiled against the pinned IPQ5018 source tree, and the host tools and board fragments passed synthetic fixture checks. Hardware qualification still requires an integrated OpenWrt build, a working boot and Ethernet path, and compatible local firmware, board data and calibration for both radios. An intermittent first-start failure has required a guarded warm retry on the private test image. [Q6 startup note](docs/q6-startup.md)
 
 Before an installable release, the board description, switch/CPU link, flash layout, radios, firmware and calibration flow need reviewed source provenance and integration. The complete build then needs repeated cold and warm tests, traffic through both Ethernet jacks, both Wi-Fi radios, and a recovery path independent of the new image. Record failures and retries alongside passes.
 

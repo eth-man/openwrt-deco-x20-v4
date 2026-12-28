@@ -11,7 +11,9 @@
 !/board/ipq5018-deco-x20-v4.dts
 !/board/ipq50xx.mk
 !/tools/verify_x20_port_dtb.py
+!/tools/build_x20_radio_dtb.py
 !/tools/inspect_fit.py
 !/tools/build_x20_v4_initramfs_ubi.py
 !/docs/timing-review.md
 !/docs/q6-startup.md
+!/docs/radio-source.md
