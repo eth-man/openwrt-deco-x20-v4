@@ -14,3 +14,4 @@
 !/tools/inspect_fit.py
 !/tools/build_x20_v4_initramfs_ubi.py
 !/docs/timing-review.md
+!/docs/q6-startup.md

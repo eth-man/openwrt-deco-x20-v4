@@ -2,7 +2,7 @@
 
 Source drafts and host-side checks for the TP-Link Deco X20 v4 (IPQ5018). This repository is **not an installable firmware release**. The device tree describes board identity only; the image definition deliberately sets `IMAGES :=` and produces no flashable image.
 
-The X20 v4 port has also been tested privately on a spare unit, including Ethernet, both radios and a household AP. Those tests depend on board-specific work and per-unit inputs that are not in this repository. They do not qualify these public drafts as a complete build or installation procedure.
+The X20 v4 port has also been tested privately on a spare unit, including Ethernet, both radios and a household AP. That image used a downstream OpenWrt tree based on [commit `03e16606`](https://github.com/openwrt/openwrt/commit/03e16606c9cdfb02677352f8d66888ba474e25cd) with Linux **6.18.68**. Those tests depend on board-specific work and per-unit inputs that are not in this repository. They do not qualify these public drafts as a complete build or installation procedure.
 
 ## What is here
 
@@ -16,6 +16,7 @@ The X20 v4 port has also been tested privately on a spare unit, including Ethern
 | `tools/inspect_fit.py` | Checks that a FIT's default configuration references existing kernel and FDT nodes | Does not verify signatures or bootability |
 | `tools/build_x20_v4_initramfs_ubi.py` | Packs an explicit local payload into a one-volume UBI layout fixture | Is not a device image builder or flash command |
 | `docs/timing-review.md` | Evidence required before considering switch reset or SerDes timing changes | No timing patch is included |
+| `docs/q6-startup.md` | Measured Q6 cold-start failure and bounded recovery requirements | The private retry implementation is not a portable public install script |
 
 ## Try the host tools
 
@@ -43,7 +44,7 @@ The board fragments are integration inputs, not standalone setup scripts. `02_ne
 
 ## Status and release boundary
 
-The minimal DTS compiled against an IPQ5018 source tree, and the host tools and board fragments passed synthetic fixture checks. This public tree has **not** passed a full OpenWrt build, first-attempt cold boot qualification, both-jack reliability testing, or a reproducible radio provision from public inputs. There is no factory or sysupgrade image here.
+The minimal DTS compiled against an IPQ5018 source tree, and the host tools and board fragments passed synthetic fixture checks. This public tree has **not** passed a full OpenWrt build, first-attempt cold boot qualification, both-jack reliability testing, or a reproducible radio provision from public inputs. There is no factory or sysupgrade image here. The [Q6 startup note](docs/q6-startup.md) is required reading for anyone integrating the radio driver: an intermittent first-start failure has required a guarded warm retry on the test image.
 
 Before an installable release, the board description, switch/CPU link, flash layout, radios, firmware and calibration flow need reviewed source provenance and integration. The complete build then needs repeated cold and warm tests, traffic through both Ethernet jacks, both Wi-Fi radios, and a recovery path independent of the new image. Record failures and retries alongside passes.
 
