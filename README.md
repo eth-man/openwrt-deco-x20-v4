@@ -13,6 +13,7 @@ The X20 v4 port has also been tested privately on a spare unit, including Ethern
 | `tools/apply_x20_source.py` | Applies the device profile, LAN defaults, radio gate and config seed to a clean pinned OpenWrt checkout | Requires an unused `.config` location and the single-device profile |
 | `board/02_network` | Puts both jacks on LAN with an optional caller-supplied six-byte label MAC | Uses the kernel-assigned MAC when no valid label is available |
 | `board/11-ath11k-caldata` and `board/x20-radio.init` | Stage both digest-checked 128 KiB calibration files and then permit one AHB probe | Missing calibration leaves LAN startup enabled. Wired forwarding still needs a hardware test. |
+| `tools/prepare_x20_calibration.py` | Prepares the two radio records from a trusted same-unit backup in a private directory | Supports the verified X20 v4 `mp03.3` layout |
 | `tools/verify_x20_port_dtb.py` | Compares a DTB's board identity and complete read-only partition inventory with an independent JSON specification | Requires a populated DTB and trusted board specification |
 | `tools/build_x20_radio_dtb.py` | Compiles and checks the radio DTB with a prepared OpenWrt kernel tree | Produces a DTB for offline review |
 | `tools/inspect_fit.py` | Checks that a FIT's default configuration references existing kernel and FDT nodes | Does not verify signatures or bootability |
@@ -58,6 +59,8 @@ The UBI tool requires `--payload`, a new `--output` path, `--ubinize`, and expli
 ### First startup
 
 Both jacks join the normal OpenWrt LAN. The X20 radio service runs after network startup and requires both calibration files to pass size and digest checks before it requests the AHB module. With missing or invalid calibration, it holds Wi-Fi and leaves the wired configuration available. Supply compatible firmware and board data through your private provisioning. [Calibration input contract](docs/radio-source.md#calibration-before-the-radio-probe)
+
+Use the [owner-local preparer](docs/radio-source.md#prepare-calibration-from-your-backup) if you already have a verified ART and label-MAC backup for the same X20 v4. The preparer test generates its own fixtures. Run `python3 -B tests/test_prepare_x20_calibration.py` from this repository on a Linux host.
 
 ## Status and release boundary
 

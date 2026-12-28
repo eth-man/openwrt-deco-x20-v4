@@ -6,6 +6,7 @@
 !/board/
 !/tools/
 !/docs/
+!/tests/
 !/board/02_network
 !/board/11-ath11k-caldata
 !/board/x20-radio.init
@@ -14,6 +15,7 @@
 !/board/ipq50xx.mk
 !/board/initramfs.config
 !/tools/apply_x20_source.py
+!/tools/prepare_x20_calibration.py
 !/tools/verify_x20_port_dtb.py
 !/tools/build_x20_radio_dtb.py
 !/tools/inspect_fit.py
@@ -21,3 +23,4 @@
 !/docs/timing-review.md
 !/docs/q6-startup.md
 !/docs/radio-source.md
+!/tests/test_prepare_x20_calibration.py

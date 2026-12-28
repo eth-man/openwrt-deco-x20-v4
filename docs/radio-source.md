@@ -27,6 +27,29 @@ The pinned subtarget enables MPD, remoteproc, SMEM and SMP2P. The device stanza 
 
 The generic base driver compiles without the private first-root classifier. Integrate no automatic reboot from PHY absence or a generic timeout. Leave stock peer services, commissioning credentials, stock applications and the household configuration to their separate integration boundary. [Q6 startup note](q6-startup.md)
 
+## Prepare calibration from your backup
+
+Use a complete 1 MiB software-visible ART backup and the raw six-byte label MAC from the same X20 v4. A trusted capture record must associate the files with the `mp03.3` layout and supply both SHA-256 digests. Keep that record private. The tool checks the files against the record. Same-unit identity depends on the capture provenance because valid ART records contain a common placeholder MAC. A digest list made later from unverified files gives no assurance that they came from one unit.
+
+The private manifest is a JSON object with the following fields. Replace the placeholders with the lowercase SHA-256 digests from your trusted capture.
+
+```json
+{
+  "board": "tplink,deco-x20-v4",
+  "layout": "mp03.3",
+  "art_sha256": "<ART digest from the capture record>",
+  "label_mac_sha256": "<label-MAC digest from the capture record>"
+}
+```
+
+```sh
+python3 tools/prepare_x20_calibration.py \
+  --manifest "$BACKUP_MANIFEST" --art "$LOCAL_ART" --label-mac "$LOCAL_LABEL_MAC" \
+  --output "$PRIVATE_NEW_DIRECTORY"
+```
+
+The tool requires the verified raw sentinel, unset MAC flag and XOR checksum in both 128 KiB records. It applies the derived MACs, sets the flags and repairs the checksums in the output copies. The new directory is mode `0700` and its files are mode `0600`. Supply `IPQ5018.cal`, `QCN6122.cal` and `SHA256SUMS` using the runtime contract below. The `label-mac.bin` output is optional at runtime. Keep all output outside the source export and Git checkouts. Hardware tests of other layouts are pending.
+
 ## Calibration before the radio probe
 
 The selected X20 single-device profile defers `ath11k_ahb` autoload. The `x20-radio` service runs after the network service and attempts to load the module only after publishing both checked files to their expected firmware paths. Keep the single-device profile when using this startup policy.
