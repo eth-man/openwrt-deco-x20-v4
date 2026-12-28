@@ -10,9 +10,9 @@ The X20 v4 port has also been tested privately on a spare unit, including Ethern
 | --- | --- | --- |
 | `board/ipq5018-deco-x20-v4.dts` and `board/ipq5018-deco-x20-v4-io.dtsi` | Board memory, Q6 Multi-PD, both radios, DSA switch, console and read-only NAND map | Hardware qualification pending |
 | `board/ipq50xx.mk` and `board/initramfs.config` | X20 initramfs profile with the DSA and ath11k AHB modules | Factory and sysupgrade recipes disabled |
-| `tools/apply_x20_source.py` | Applies the board files and config seed to a clean pinned OpenWrt checkout | Requires an unused `.config` location |
-| `board/02_network` | X20-only board defaults for two LAN ports and a caller-supplied six-byte label MAC | Requires integration with OpenWrt's board helpers |
-| `board/11-ath11k-caldata` | Installs one caller-supplied, digest-checked 128 KiB radio calibration file into a private runtime tree | Does not create calibration, supply firmware or choose a BDF |
+| `tools/apply_x20_source.py` | Applies the device profile, LAN defaults, radio gate and config seed to a clean pinned OpenWrt checkout | Requires an unused `.config` location and the single-device profile |
+| `board/02_network` | Puts both jacks on LAN with an optional caller-supplied six-byte label MAC | Uses the kernel-assigned MAC when no valid label is available |
+| `board/11-ath11k-caldata` and `board/x20-radio.init` | Stage both digest-checked 128 KiB calibration files and then permit one AHB probe | Missing calibration leaves LAN startup enabled. Wired forwarding still needs a hardware test. |
 | `tools/verify_x20_port_dtb.py` | Compares a DTB's board identity and complete read-only partition inventory with an independent JSON specification | Requires a populated DTB and trusted board specification |
 | `tools/build_x20_radio_dtb.py` | Compiles and checks the radio DTB with a prepared OpenWrt kernel tree | Produces a DTB for offline review |
 | `tools/inspect_fit.py` | Checks that a FIT's default configuration references existing kernel and FDT nodes | Does not verify signatures or bootability |
@@ -30,7 +30,7 @@ make -C "$OPENWRT" defconfig
 make -C "$OPENWRT" target/linux/prepare
 ```
 
-The helper installs the board sources, adds the device entry and creates the initramfs `.config` seed. It checks the exact upstream revision and makefile contents. It refuses local checkout changes, existing destination files or an existing `.config`. Use a dedicated checkout while applying the source. [Build the DTB and prepare local radio inputs](docs/radio-source.md)
+The helper installs the board sources, LAN defaults and radio startup service, adds the device entry and creates the initramfs `.config` seed. It checks the exact upstream revision and makefile contents. It refuses local checkout changes, existing destination files or an existing `.config`. Use a dedicated checkout and retain the selected X20 single-device profile. [Build the DTB and prepare local radio inputs](docs/radio-source.md)
 
 ## Other host tools
 
@@ -55,17 +55,17 @@ python3 tools/inspect_fit.py --fit "$LOCAL_FIT" --fdtget "$(command -v fdtget)"
 
 The UBI tool requires `--payload`, a new `--output` path, `--ubinize`, and explicit `--peb`, `--min-io`, `--vid-offset` and `--max-bytes` values. Use independently verified geometry. Its result is an offline layout fixture and must not be written to a device.
 
-### Next integration gate
+### First startup
 
-The helper leaves OpenWrt's board defaults and firmware hotplug files at their base versions. Wire the two supplied fragments into the initramfs before treating it as a standalone board build. Verify that `02_network` assigns `lan1` and `lan2` to LAN using the caller-supplied six-byte label MAC and OpenWrt's system and UCI libraries. Verify that `11-ath11k-caldata` stages both caller-supplied calibration files into the firmware directory before the first ath11k AHB probe. Missing or mismatched calibration should leave wired management available. Keep per-unit inputs and generated outputs outside the source checkout.
+Both jacks join the normal OpenWrt LAN. The X20 radio service runs after network startup and requires both calibration files to pass size and digest checks before it requests the AHB module. With missing or invalid calibration, it holds Wi-Fi and leaves the wired configuration available. Supply compatible firmware and board data through your private provisioning. [Calibration input contract](docs/radio-source.md#calibration-before-the-radio-probe)
 
 ## Status and release boundary
 
-Source application, `defconfig`, Linux preparation and DTB compilation passed on the pinned checkout. Hardware qualification still requires a full initramfs build with compatible local firmware, board data and calibration for both radios. An intermittent first-start failure has required a guarded warm retry on the private test image. [Q6 startup note](docs/q6-startup.md)
+Source application, `defconfig`, and DTB compilation passed on the pinned checkout. The LAN defaults and radio gate passed tests with synthetic inputs and a mock module probe. Hardware qualification still requires a full initramfs build with compatible local firmware, board data and calibration for both radios. An intermittent first-start failure has required a guarded warm retry on the private test image. [Q6 startup note](docs/q6-startup.md)
 
 Before an installable release, qualify the full build with repeated cold and warm starts, traffic through both Ethernet jacks and both radios, and a recovery path independent of the new image. Record failures and retries alongside passes.
 
-The separate stock-compatibility project provides local AP client observation. Its stock mesh service remains pending. [OpenDeco stock bridge](https://github.com/eth-man/opendeco-stock-bridge)
+The separate stock-compatibility project provides local AP client observation and source-only IEEE 1905 encoders for base topology, AP BSS inventory and associated clients. Live stock mesh service remains pending. [OpenDeco stock bridge](https://github.com/eth-man/opendeco-stock-bridge)
 
 ## License
 

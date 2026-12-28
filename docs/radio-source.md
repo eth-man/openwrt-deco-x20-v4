@@ -22,7 +22,22 @@ The pinned subtarget enables MPD, remoteproc, SMEM and SMP2P. The device stanza 
 | --- | --- |
 | Compatible Q6 and M3 firmware | Supply the matched split `q6_fw.mdt` and segment set plus `m3_fw.mdt` and segments for both hardware families under their `ath11k/*/hw1.0/` paths. The upstream `ath11k-firmware-ipq5018-qcn6122` package provides a candidate set under its existing license. Its firmware bytes differ from the private tested set. Hardware compatibility needs independent qualification. |
 | Board data for both radios | The successful private root filesystem supplied a `board.bin` in each hardware-family directory. Provide compatible radio board data locally. The public firmware package comparison did not include those files. |
-| Per-unit calibration | Supply the unit's own 128 KiB calibration for each radio. The digest-checked `11-ath11k-caldata` fragment takes `FIRMWARE`, `X20_FIRMWARE_DIR`, and the corresponding `X20_*_CAL_FILE` and `X20_*_CAL_SHA256`. This path is separate from `board.bin`. Wire it into startup before `ath11k_ahb` probes. |
+| Per-unit calibration | Supply the unit's own prepared 128 KiB calibration for each radio using the runtime contract below. The files serve a separate firmware request from `board.bin`. |
 | Boot and wired access | The profile supplies the board's read-only flash map and Ethernet/DSA wiring. Build the initramfs and qualify wired forwarding before relying on it for a stock bridge. The private tested image includes downstream switch and PCS changes whose necessity remains unqualified on this source base. |
 
 The generic base driver compiles without the private first-root classifier. Integrate no automatic reboot from PHY absence or a generic timeout. Leave stock peer services, commissioning credentials, stock applications and the household configuration to their separate integration boundary. [Q6 startup note](q6-startup.md)
+
+## Calibration before the radio probe
+
+The selected X20 single-device profile defers `ath11k_ahb` autoload. The `x20-radio` service runs after the network service and attempts to load the module only after publishing both checked files to their expected firmware paths. Keep the single-device profile when using this startup policy.
+
+On the initramfs, supply a root-owned mode `0700` directory at `/tmp/x20-unit-data` with the following regular files. Complete the transfer before starting the service. The expected digests must come from your trusted preparation of this unit's data.
+
+| File | Required content |
+| --- | --- |
+| `IPQ5018.cal` | Prepared 131,072-byte calibration for the integrated radio |
+| `QCN6122.cal` | Prepared 131,072-byte calibration for the external radio |
+| `SHA256SUMS` | Exactly two records, each with a lowercase 64-character SHA-256 digest followed by the corresponding filename above |
+| `label-mac.bin` | Optional raw six-byte label MAC, used only if present and valid when OpenWrt generates board defaults |
+
+If the files are supplied after the boot service held Wi-Fi, start it explicitly with `service x20-radio start` from wired management. The service verifies both files in private temporary storage before publishing either. It refuses a conflicting existing destination and preserves previous files. Once the service requests the probe, it records the attempt for that boot. Without provisioning the standard LAN still starts. Keep local firmware, board data, calibration and label data outside the source checkout and distributable artifacts.

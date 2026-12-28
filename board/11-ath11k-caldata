@@ -1,26 +1,73 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Trusted board provisioning supplies ready-to-load calibration for this unit.
-. "${X20_SYSTEM_LIB:?supply OpenWrt system.sh}"
+# Gate the X20 AHB probe on the two caller-provisioned calibration files.
+. /lib/functions/system.sh
 [ "$(board_name)" = tplink,deco-x20-v4 ] || exit 0
-case "${FIRMWARE:-}" in
- ath11k/IPQ5018/hw1.0/cal-ahb-c000000.wifi.bin)
-    src=${X20_SOC_CAL_FILE:?}; digest=${X20_SOC_CAL_SHA256:?} ;;
- ath11k/QCN6122/hw1.0/cal-ahb-b00a040.wifi.bin)
-    src=${X20_PCI_CAL_FILE:?}; digest=${X20_PCI_CAL_SHA256:?} ;;
- *) exit 0 ;;
-esac
-root=${X20_FIRMWARE_DIR:?supply private runtime firmware directory}
-case "$root" in /*) ;; *) exit 1;; esac
-dst=$root/$FIRMWARE
-[ -f "$src" ] && [ ! -L "$src" ] || exit 1
+set -eu
 umask 077
-mkdir -p "${dst%/*}" || exit 1
-tmp=$(mktemp "${dst}.XXXXXX") || exit 1
-trap 'rm -f "$tmp"' EXIT
-cat "$src" > "$tmp" || exit 1
-[ "$(wc -c < "$tmp")" -eq 131072 ] || exit 1
-actual=$(sha256sum < "$tmp") || exit 1
-[ "${actual%% *}" = "$digest" ] || exit 1
-# Create once. An existing different calibration requires explicit reconciliation.
-ln "$tmp" "$dst" 2>/dev/null || { [ ! -L "$dst" ] && [ -f "$dst" ] && cmp -s "$tmp" "$dst"; }
+
+inputs=/tmp/x20-unit-data
+firmware=/lib/firmware
+ipq=$firmware/ath11k/IPQ5018/hw1.0/cal-ahb-c000000.wifi.bin
+qcn=$firmware/ath11k/QCN6122/hw1.0/cal-ahb-b00a040.wifi.bin
+lock=/tmp/x20-radio-prepare.lock
+attempt=/tmp/x20-radio-attempted
+staged=
+
+hold() { printf 'x20-radio: %s\n' "$1" >&2; exit 1; }
+ready_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
+unpublish() {
+	if [ ! -L "$2" ] && [ "$1" -ef "$2" ]; then
+		rm -f "$2"
+	fi
+}
+cleanup() {
+	if [ -n "$staged" ]; then
+		if [ ! -d "$attempt" ]; then
+			unpublish "$staged/ipq" "$ipq"
+			unpublish "$staged/qcn" "$qcn"
+		fi
+		rm -f "$staged/ipq" "$staged/qcn"
+		rmdir "$staged"
+	fi
+	rmdir "$lock"
+}
+copy_checked() {
+	local actual
+	ready_file "$1" && [ "$(wc -c < "$1")" -eq 131072 ] || return 1
+	cp "$1" "$2" && chmod 0600 "$2" && [ "$(wc -c < "$2")" -eq 131072 ] || return 1
+	actual=$(sha256sum < "$2") || return 1
+	[ "${actual%% *}" = "$3" ]
+}
+publish() {
+	if [ -e "$2" ] || [ -L "$2" ]; then
+		ready_file "$2" && cmp -s "$1" "$2"
+	else
+		ln -T "$1" "$2"
+	fi
+}
+
+[ ! -d "$attempt" ] && [ ! -d /sys/module/ath11k_ahb ] || exit 0
+mkdir "$lock" || hold 'preparation already in progress'
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+[ ! -d "$attempt" ] && [ ! -d /sys/module/ath11k_ahb ] || exit 0
+[ -d "$inputs" ] && [ ! -L "$inputs" ] && ready_file "$inputs/SHA256SUMS" || hold 'calibration manifest unavailable'
+[ "$(ls -ldn "$inputs" | awk '{print $1, $3}')" = "drwx------ $(id -u)" ] || hold 'calibration directory is not private'
+[ "$(wc -c < "$inputs/SHA256SUMS")" -le 256 ] || hold 'calibration manifest invalid'
+digests=$(awk '
+	NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-f]/ { bad = 1; next }
+	$2 == "IPQ5018.cal" { soc = $1; n_soc++; next }
+	$2 == "QCN6122.cal" { qcn = $1; n_qcn++; next }
+	{ bad = 1 }
+	END { if (bad || n_soc != 1 || n_qcn != 1) exit 1; print soc, qcn }
+' "$inputs/SHA256SUMS") || hold 'calibration manifest invalid'
+set -- $digests
+
+mkdir -p "${ipq%/*}" "${qcn%/*}" || hold 'firmware directory unavailable'
+staged=$(mktemp -d "$firmware/.x20-cal.XXXXXX") || hold 'calibration cache unavailable'
+copy_checked "$inputs/IPQ5018.cal" "$staged/ipq" "$1" || hold 'IPQ5018 calibration rejected'
+copy_checked "$inputs/QCN6122.cal" "$staged/qcn" "$2" || hold 'QCN6122 calibration rejected'
+publish "$staged/ipq" "$ipq" && publish "$staged/qcn" "$qcn" || hold 'calibration destination conflict'
+mkdir "$attempt" || hold 'probe claim failed'
+/sbin/modprobe ath11k_ahb || hold 'AHB module probe failed'

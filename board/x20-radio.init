@@ -1,0 +1,8 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=30
+
+start() {
+	/bin/sh /lib/functions/x20-caldata.sh
+}

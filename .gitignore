@@ -8,6 +8,7 @@
 !/docs/
 !/board/02_network
 !/board/11-ath11k-caldata
+!/board/x20-radio.init
 !/board/ipq5018-deco-x20-v4.dts
 !/board/ipq5018-deco-x20-v4-io.dtsi
 !/board/ipq50xx.mk

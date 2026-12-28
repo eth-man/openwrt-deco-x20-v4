@@ -1,20 +1,23 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# X20-only board.d fragment; the OpenWrt integration supplies the environment.
-. "${X20_SYSTEM_LIB:?supply OpenWrt system.sh}"
+# Run after the common ipq50xx board defaults.
+. /lib/functions/system.sh
 [ "$(board_name)" = tplink,deco-x20-v4 ] || exit 0
-. "${X20_UCI_LIB:?supply OpenWrt uci-defaults.sh}"
-file=${X20_LABEL_MAC_FILE:?supply this units six-byte label file}
-[ -f "$file" ] && [ "$(wc -c < "$file")" -eq 6 ] || exit 1
-bytes=$(od -An -tx1 -v "$file") || exit 1
-set -- $bytes
-[ "$#" -eq 6 ] || exit 1
-case "$1" in *[13579bdf]) exit 1;; esac
-[ "$1$2$3$4$5$6" != 000000000000 ] || exit 1
-mac="$1:$2:$3:$4:$5:$6"
+. /lib/functions/uci-defaults.sh
+
+x20_label_mac() {
+	local file=/tmp/x20-unit-data/label-mac.bin mac
+	[ -f "$file" ] && [ ! -L "$file" ] && [ "$(wc -c < "$file")" -eq 6 ] || return 1
+	mac=$(get_mac_binary "$file" 0) || return 1
+	case "$mac" in ''|?[13579bdf]:*|00:00:00:00:00:00) return 1;; esac
+	printf '%s\n' "$mac"
+}
+
 board_config_update || exit 1
-ucidef_set_interface_lan "lan1 lan2" &&
-ucidef_set_interface_macaddr lan "$mac" &&
-ucidef_set_network_device_mac eth0 "$mac" &&
-ucidef_set_label_macaddr "$mac" &&
+ucidef_set_interface_lan "lan1 lan2" || exit 1
+if mac=$(x20_label_mac); then
+	ucidef_set_interface_macaddr lan "$mac"
+	ucidef_set_network_device_mac eth0 "$mac"
+	ucidef_set_label_macaddr "$mac"
+fi
 board_config_flush

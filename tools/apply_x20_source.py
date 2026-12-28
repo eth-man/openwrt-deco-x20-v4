@@ -14,9 +14,12 @@ import tempfile
 
 BASE = "03e16606c9cdfb02677352f8d66888ba474e25cd"
 BASE_IMAGE_MK = "e8c451df191387538f9362de98c6ca7a556b4bec8a8cc97fcf4f4f01debb7287"
+BASE_ATH_MK = "8e080f3466b0ea599ab4f110a11b83f1973d6d60932a0aeeec48c87a3e1492e5"
 SOURCE = Path(__file__).resolve().parents[1] / "board"
 TARGET = Path("target/linux/qualcommax")
 IMAGE_MK = TARGET / "image/ipq50xx.mk"
+ATH_MK = Path("package/kernel/mac80211/ath.mk")
+BASE_FILES = TARGET / "ipq50xx/base-files"
 BOARD_DTS = "ipq5018-deco-x20-v4.dts"
 BOARD_IO = "ipq5018-deco-x20-v4-io.dtsi"
 SOURCE_HASHES = {
@@ -24,6 +27,9 @@ SOURCE_HASHES = {
     BOARD_IO: "8c9b9a6058b9dddec03a053a8616810c1826694bfeead3195d1b6632209362db",
     "ipq50xx.mk": "46cbf9dab12a7a6f9ac0e9a1a2014ec2311605d1e3b67e6b2856c3066f7cbb5a",
     "initramfs.config": "3bc8c04c26e8d34919015be441ec4c81b0ef2f5fe344652b68647ce035d30961",
+    "02_network": "390c87346498fc8ff7cec832fda8153a1059504be5edf01daa9495c61a52985e",
+    "11-ath11k-caldata": "4c213a0a182d06d7a108bad4e510aa5aa820651035057511103f6283e5979063",
+    "x20-radio.init": "ddc21f48ace412bc6f607de96f8b78c05d05dc5f93f7d594a8ea14977ee0b3a0",
 }
 
 
@@ -40,6 +46,41 @@ def git(root, *args):
     return subprocess.check_output(["git", "--no-optional-locks", "-C", root, *args])
 
 
+def apply_files(root, new_files, replacements):
+    with tempfile.TemporaryDirectory(prefix=".x20-source-", dir=root) as directory:
+        stage = Path(directory)
+        pending = []
+        for number, (path, (data, mode)) in enumerate({**new_files, **replacements}.items()):
+            new = stage / f"{number}.new"
+            new.write_bytes(data)
+            new.chmod(mode)
+            backup = None
+            if path in replacements:
+                backup = stage / f"{number}.original"
+                os.link(path, backup)
+            pending.append((path, new, backup, new.stat()))
+
+        applied = []
+        try:
+            for path, new, backup, identity in pending:
+                applied.append((path, backup, identity))
+                if backup is None:
+                    os.link(new, path)
+                elif not path.is_symlink() and os.path.samefile(path, backup):
+                    os.replace(new, path)
+                else:
+                    raise ValueError(f"destination changed during application: {path}")
+        except BaseException:
+            for path, backup, identity in reversed(applied):
+                if path.is_symlink() or not path.exists() or not os.path.samestat(path.stat(), identity):
+                    continue
+                if backup is None:
+                    path.unlink()
+                else:
+                    os.replace(backup, path)
+            raise
+
+
 def apply(root):
     top = git(root, "rev-parse", "--show-toplevel").decode().rstrip("\n")
     if Path(top).resolve() != root or git(root, "rev-parse", "HEAD").strip().decode() != BASE:
@@ -49,12 +90,16 @@ def apply(root):
 
     originals = {name: checked_read(SOURCE / name, sha) for name, sha in SOURCE_HASHES.items()}
     new_files = {
-        root / TARGET / "dts" / BOARD_DTS: originals[BOARD_DTS],
-        root / TARGET / "dts" / BOARD_IO: originals[BOARD_IO],
-        root / ".config": originals["initramfs.config"],
+        root / TARGET / "dts" / BOARD_DTS: (originals[BOARD_DTS], 0o644),
+        root / TARGET / "dts" / BOARD_IO: (originals[BOARD_IO], 0o644),
+        root / ".config": (originals["initramfs.config"], 0o644),
+        root / BASE_FILES / "etc/board.d/05_x20_network": (originals["02_network"], 0o755),
+        root / BASE_FILES / "lib/functions/x20-caldata.sh": (originals["11-ath11k-caldata"], 0o644),
+        root / BASE_FILES / "etc/init.d/x20-radio": (originals["x20-radio.init"], 0o755),
     }
     image = root / IMAGE_MK
-    for path in (*new_files, image):
+    ath = root / ATH_MK
+    for path in (*new_files, image, ath):
         if path.parent.resolve(strict=True) != path.parent:
             raise ValueError(f"refusing a symlinked output directory at {path.parent}")
     for path in new_files:
@@ -62,32 +107,18 @@ def apply(root):
             raise ValueError(f"refusing to overwrite {path}")
 
     baseline = checked_read(image, BASE_IMAGE_MK)
-    mode = stat.S_IMODE(image.stat().st_mode)
-    present = []
-    with tempfile.TemporaryDirectory(prefix=".x20-source-", dir=root) as directory:
-        stage = Path(directory)
-        image_next = stage / "image-next.mk"
-        image_next.write_bytes(baseline + b"\n" + originals["ipq50xx.mk"])
-        image_next.chmod(mode)
-        for index, data in enumerate(new_files.values()):
-            candidate = stage / str(index)
-            candidate.write_bytes(data)
-            candidate.chmod(0o644)
-        try:
-            # Save the device entry last. New files use exclusive links so an
-            # intervening creation cannot silently overwrite an existing file.
-            for index, path in enumerate(new_files):
-                candidate = stage / str(index)
-                os.link(candidate, path)
-                present.append((candidate, path))
-            checked_read(image, BASE_IMAGE_MK)
-            os.replace(image_next, image)
-        finally:
-            # The candidate still exists if replacement did not commit.
-            if image_next.exists():
-                for candidate, path in reversed(present):
-                    if not path.is_symlink() and path.exists() and os.path.samefile(candidate, path):
-                        path.unlink()
+    ath_base = checked_read(ath, BASE_ATH_MK)
+    autoload = b"  AUTOLOAD:=$(call AutoProbe,ath11k_ahb)\n"
+    if ath_base.count(autoload) != 1:
+        raise ValueError("expected a single pinned ath11k AHB autoload entry")
+    opt_out = (
+        b"  AUTOLOAD:=$(if $(filter y,$(CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_tplink_deco-x20-v4)),,"
+        b"$(call AutoProbe,ath11k_ahb))\n"
+    )
+    apply_files(root, new_files, {
+        ath: (ath_base.replace(autoload, opt_out, 1), stat.S_IMODE(ath.stat().st_mode)),
+        image: (baseline + b"\n" + originals["ipq50xx.mk"], stat.S_IMODE(image.stat().st_mode)),
+    })
 
 
 def main():
@@ -104,7 +135,7 @@ def main():
             os.close(lock)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"X20 source application refused: {error}\n")
-    print("Applied X20 v4 device trees, protected initramfs profile and .config seed")
+    print("Applied X20 v4 protected initramfs profile, LAN defaults and gated AHB startup")
 
 
 if __name__ == "__main__":
