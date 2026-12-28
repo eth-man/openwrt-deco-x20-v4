@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+#include "ipq5018.dtsi"
+
+/ {
+	model = "TP-Link Deco X20 v4";
+	compatible = "tplink,deco-x20-v4", "qcom,ipq5018";
+};

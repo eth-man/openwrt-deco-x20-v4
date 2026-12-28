@@ -1,0 +1,13 @@
+# RTL8365MB reset and SerDes timing review
+
+Both candidates stay outside the source export pending the checks below. Use these criteria for a future authorized bench review. Archive sanitized pass/fail counts, boot conditions, timing and source citations.
+
+| Patch | Check the exact change | Evidence required to retain it |
+| --- | --- | --- |
+| 0957 reset wait | Trace the hardware reset bit, its first observed deassertion and first successful switch register/port setup. Review the 20 ms polling interval, one-second timeout, error propagation and added 900 ms sleep. Compare baseline, polling-only and polling plus sleep. | Identify which step fails before startup completes. Prefer a documented readiness signal when available. Justify the delay bound and affected revisions, including behavior when reset never clears. |
+| 0958 SerDes PLL settle | Trace data-path reset completion, PLL readiness if a documented indicator exists, first NWAY access and CPU-port forwarding. Compare baseline and the proposed 98–98.5 ms wait with reset handling held fixed. | Demonstrate a PLL-dependent failure, successful forwarding after the change, correct error handling and the smallest justified scope. Record time added to link initialization. |
+
+1. Pin the upstream driver release, source and patch authorship. Compare the full changes to published upstream and related-board implementations. Verify redistribution terms, prior fixes, applicability and conflicts. Drop a duplicate already supplied by the selected base.
+2. Predeclare a four-build comparison: baseline, 0957 only, 0958 only and both. Use the same compiler, tree, board configuration, radio load and link partner. Interleave builds and retain failures. For each build and jack, require 20 power-off starts (at least 30 seconds off) and ten warm boots on the supported revision. Include another affected board before proposing a generic driver change.
+3. On each first attempt record register-access errors, reset/PLL timings and link-to-forwarding latency. Verify both directions through the CPU port with a known payload and byte comparison. Record switch and host RX/TX counter deltas, drops, FCS errors and PAUSE events. Exercise link down/up and sustained bridged traffic. A carrier indication alone cannot pass.
+4. Clear a patch only with documented provenance, a reproducible control failure improved by that patch, explained timing, successful candidate runs, and passing regression tests across its proposed scope. A benefit only in the combined build needs a dependency explanation and a repeat comparison. Drop from the proposed series on duplication, regressions, or equivalent passing baseline with no demonstrated requirement. Keep inconclusive cases outside the series.

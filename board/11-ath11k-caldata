@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Trusted board provisioning supplies ready-to-load calibration for this unit.
+. "${X20_SYSTEM_LIB:?supply OpenWrt system.sh}"
+[ "$(board_name)" = tplink,deco-x20-v4 ] || exit 0
+case "${FIRMWARE:-}" in
+ ath11k/IPQ5018/hw1.0/cal-ahb-c000000.wifi.bin)
+    src=${X20_SOC_CAL_FILE:?}; digest=${X20_SOC_CAL_SHA256:?} ;;
+ ath11k/QCN6122/hw1.0/cal-ahb-b00a040.wifi.bin)
+    src=${X20_PCI_CAL_FILE:?}; digest=${X20_PCI_CAL_SHA256:?} ;;
+ *) exit 0 ;;
+esac
+root=${X20_FIRMWARE_DIR:?supply private runtime firmware directory}
+case "$root" in /*) ;; *) exit 1;; esac
+dst=$root/$FIRMWARE
+[ -f "$src" ] && [ ! -L "$src" ] || exit 1
+umask 077
+mkdir -p "${dst%/*}" || exit 1
+tmp=$(mktemp "${dst}.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+cat "$src" > "$tmp" || exit 1
+[ "$(wc -c < "$tmp")" -eq 131072 ] || exit 1
+actual=$(sha256sum < "$tmp") || exit 1
+[ "${actual%% *}" = "$digest" ] || exit 1
+# Create once. An existing different calibration requires explicit reconciliation.
+ln "$tmp" "$dst" 2>/dev/null || { [ ! -L "$dst" ] && [ -f "$dst" ] && cmp -s "$tmp" "$dst"; }
