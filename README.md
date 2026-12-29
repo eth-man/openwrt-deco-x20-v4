@@ -2,7 +2,7 @@
 
 Source and host-side checks for the TP-Link Deco X20 v4 (IPQ5018). Apply the protected initramfs profile to the pinned OpenWrt base and build the board DTB for review. The profile supplies the Ethernet and radio device descriptions, marks all NAND partitions read-only, and disables factory and sysupgrade image recipes.
 
-The X20 v4 port has also been tested privately on a spare unit, including Ethernet, both radios and a household AP. That image used a downstream OpenWrt tree based on [commit `03e16606`](https://github.com/openwrt/openwrt/commit/03e16606c9cdfb02677352f8d66888ba474e25cd) with Linux **6.18.68**. Those tests depend on board-specific work and per-unit inputs that are not in this repository. They do not qualify these public drafts as a complete build or installation procedure.
+The private household OpenWrt image was restored and running on the spare after the 2026-12-29 trial; the newer clean-source split diagnostic failed its physical wired boot check. The working image had previously shown Ethernet, both radios and a household AP. It used a downstream OpenWrt tree based on [commit `03e16606`](https://github.com/openwrt/openwrt/commit/03e16606c9cdfb02677352f8d66888ba474e25cd) with Linux **6.18.68**. That image depends on board-specific work and per-unit inputs that are not in this repository. Its success does not qualify these public drafts as a complete build or installation procedure.
 
 ## What is here
 
@@ -64,7 +64,9 @@ Use the [owner-local preparer](docs/radio-source.md#prepare-calibration-from-you
 
 ## Status and release boundary
 
-Source application, `defconfig`, and DTB compilation passed on the pinned checkout. The LAN defaults and radio gate passed tests with synthetic inputs and a mock module probe. Hardware qualification still requires a full initramfs build with compatible local firmware, board data and calibration for both radios. An intermittent first-start failure has required a guarded warm retry on the private test image. [Q6 startup note](docs/q6-startup.md)
+Source application, `defconfig`, and DTB compilation passed on the pinned checkout. The LAN defaults and radio gate passed tests with synthetic inputs and a mock module probe. Hardware qualification still requires a complete image with compatible local firmware, board data and calibration for both radios, followed by successful physical tests. An intermittent first-start failure has required a guarded warm retry on the private working image. [Q6 startup note](docs/q6-startup.md)
+
+An attended test of a separate private clean-source split diagnostic did not reach wired management during its five-minute observation window. Its failure stage is unknown. The spare returned to stock after a power cycle; the saved working image was then restored with readback and booted. This does not qualify the split image or this public source profile. [Physical boot trial](docs/physical-boot-trial-2026-12-29.md)
 
 Before an installable release, qualify the full build with repeated cold and warm starts, traffic through both Ethernet jacks and both radios, and a recovery path independent of the new image. Record failures and retries alongside passes.
 
